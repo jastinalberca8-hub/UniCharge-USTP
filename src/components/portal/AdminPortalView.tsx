@@ -865,13 +865,12 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   <th className="py-3 px-4 font-semibold">Bound Role</th>
                   <th className="py-3 px-4 font-semibold">Created</th>
                   <th className="py-3 px-4 font-semibold">Login Access</th>
-                  <th className="py-3 px-6 font-semibold text-right">Wallet</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
                 {displayedUsers.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="px-6 py-10 text-center text-sm text-[#64748B]">
+                    <td colSpan={6} className="px-6 py-10 text-center text-sm text-[#64748B]">
                       No accounts match your search.
                     </td>
                   </tr>
@@ -922,9 +921,6 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                       ) : (
                         <span className="text-[11px] text-[#64748B]">Available</span>
                       )}
-                    </td>
-                    <td className="py-3.5 px-6 text-right font-mono font-semibold text-[#1E293B]">
-                      ₱{u.walletBalance.toFixed(2)}
                     </td>
                   </tr>
                   );

@@ -9,7 +9,6 @@ import {
   Zap,
   LayoutDashboard,
   BatteryCharging,
-  Wallet,
   Settings,
   HelpCircle,
   LogOut,
@@ -97,7 +96,6 @@ export const PortalLayout: React.FC = () => {
       icon: BatteryCharging,
       badge: activeSession ? 1 : undefined,
     },
-    { id: 'wallet', label: 'Wallet & Coins', icon: Wallet },
     { id: 'booking', label: 'Avail a Locker', icon: Zap },
     { id: 'kiosk', label: 'Kiosk Scanner', icon: ScanLine },
   ];
@@ -272,18 +270,9 @@ export const PortalLayout: React.FC = () => {
           <UniChargeLogo variant="horizontal" size="sm" />
         </div>
 
-        {/* Right: E-Wallet (Student) + Bell + User Profile */}
+        {/* Right: Theme, Notifications, and User Profile */}
         <div className="flex items-center gap-2.5 sm:gap-4 shrink-0 relative">
           <ThemeToggle />
-          {!isAdmin && (
-            <button
-              onClick={() => handleSelectNav('wallet')}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EBF9F3] border border-[#5BC496]/40 hover:border-[#48AD80] text-xs font-mono font-bold text-[#1E293B] cursor-pointer transition-colors"
-            >
-              <Wallet className="w-3.5 h-3.5 text-[#4E6E81]" />
-              <span>₱{currentUser.walletBalance.toFixed(2)}</span>
-            </button>
-          )}
 
           {/* Notification Bell */}
           <div className="relative">

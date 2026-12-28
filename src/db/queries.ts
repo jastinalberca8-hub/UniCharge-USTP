@@ -3065,23 +3065,13 @@ export async function verifyAndConsumeUnlockTokenDb(params: {
     });
     const computedFee = resolvedTier.fee;
 
-    let updatedOwner = owner;
+    const updatedOwner = owner;
     let coinChangeCredited = 0;
 
     if (tokenRow.paymentMethod === 'wallet') {
-      const currentBalance = Number(owner.walletBalance ?? 0);
-      if (currentBalance < computedFee) {
-        throw new AuthValidationError(
-          `Insufficient wallet balance (₱${currentBalance.toFixed(2)}).`
-        );
-      }
-      const nextBalance = currentBalance - computedFee;
-      const savedOwner = await tx
-        .update(users)
-        .set({ walletBalance: nextBalance })
-        .where(eq(users.uid, owner.uid))
-        .returning();
-      updatedOwner = savedOwner[0];
+      throw new AuthValidationError(
+        'Campus E-Wallet is no longer available. Choose GCash, Maya, GoTyme Bank, or Kiosk Coin Slot.'
+      );
     } else if (tokenRow.paymentMethod === 'cash') {
       const insertedCoins = Number(params.coinInsertedAmount ?? 0);
       if (!hasExactCurrencyAmount(insertedCoins, computedFee)) {
@@ -3181,16 +3171,9 @@ export async function verifyAndConsumeUnlockTokenDb(params: {
         balanceAfter: currentWalletBalance,
       });
     } else {
-      await recordWalletTransaction(tx, {
-        userUid: owner.uid,
-        kind: 'ewallet_payment',
-        paymentSource: 'wallet',
-        title: `${resolvedTier.name} (${compartmentLabel})`,
-        referenceCode: sessionId,
-        amount: computedFee,
-        walletDelta: -computedFee,
-        balanceAfter: currentWalletBalance,
-      });
+      throw new AuthValidationError(
+        'Campus E-Wallet is no longer available. Choose GCash, Maya, GoTyme Bank, or Kiosk Coin Slot.'
+      );
     }
 
     return { updatedOwner, newSession, coinChangeCredited };
@@ -3564,68 +3547,6 @@ export async function coinWalkUpUnlockDb(params: {
       slotNumber
     )} unlatched for ${actor.name}. Place phone inside & close door — enter your PIN ${result.retrievalPin} later to retrieve.`,
   };
-}
-
-export async function topUpWalletDb(params: {
-  uid: string;
-  amount: number;
-  source?: 'wallet' | 'gcash' | 'maya' | 'gotyme';
-  referenceCode?: string;
-}): Promise<{ user: UserAccount; walletTransactions: WalletTransaction[] }> {
-  const source: WalletTransactionSource =
-    params.source === 'gcash' || params.source === 'maya' || params.source === 'gotyme'
-      ? params.source
-      : 'wallet';
-  const prefix =
-    source === 'gcash'
-      ? 'GCASH'
-      : source === 'maya'
-      ? 'MAYA'
-      : source === 'gotyme'
-      ? 'GOTYME'
-      : 'WLT';
-  const cleanRef =
-    params.referenceCode?.trim() || `${prefix}-${crypto.randomInt(100000, 1000000)}`;
-  const platformLabel = formatEpaymentTitle(source);
-
-  if (!Number.isFinite(params.amount) || params.amount < 10 || params.amount > 5000) {
-    throw new AuthValidationError('Reload amount must be between ₱10 and ₱5,000.');
-  }
-
-  try {
-    const updatedUser = await db.transaction(async (tx) => {
-      const existing = await tx.select().from(users).where(eq(users.uid, params.uid));
-      if (!existing[0]) {
-        throw new AuthValidationError('User account not found.');
-      }
-      const nextBalance = +(Number(existing[0].walletBalance) + params.amount).toFixed(2);
-      const updated = await tx
-        .update(users)
-        .set({ walletBalance: nextBalance })
-        .where(eq(users.uid, params.uid))
-        .returning();
-
-      await recordWalletTransaction(tx, {
-        userUid: params.uid,
-        kind: 'reload',
-        paymentSource: source,
-        title: `Campus E-Wallet Reload (${platformLabel})`,
-        referenceCode: cleanRef,
-        amount: params.amount,
-        walletDelta: params.amount,
-        balanceAfter: nextBalance,
-      });
-
-      return updated[0];
-    });
-
-    const txList = await fetchWalletTransactionsDb(params.uid);
-    return { user: mapUserRow(updatedUser), walletTransactions: txList };
-  } catch (error) {
-    if (error instanceof AuthValidationError) throw error;
-    console.error('Database top-up failed:', error);
-    throw new Error('Failed to update wallet balance.', { cause: error });
-  }
 }
 
 export async function updateUserProfileDb(

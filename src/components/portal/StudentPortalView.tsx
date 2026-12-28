@@ -16,7 +16,6 @@ import {
   PaymentMethod,
   ServiceType,
   SessionHistoryItem,
-  WalletTransaction,
 } from '../../types';
 import {
   Zap,
@@ -38,8 +37,6 @@ import {
   Mail,
   Loader2,
   X,
-  Smartphone,
-  Wallet,
   BookOpen,
 } from 'lucide-react';
 import { KioskHardwareSimulator } from '../hardware/KioskHardwareSimulator';
@@ -48,7 +45,6 @@ import { QrMatrixSvg } from '../hardware/QrMatrixSvg';
 export type StudentSection =
   | 'dashboard'
   | 'sessions'
-  | 'wallet'
   | 'booking'
   | 'kiosk'
   | 'settings'
@@ -101,7 +97,6 @@ const EPAYMENT_PLATFORMS: Array<{
 
 interface EpaymentCheckoutState {
   platform: OnlineEpaymentPlatform;
-  mode: 'topup' | 'booking';
   amount: number;
   summaryLabel: string;
 }
@@ -145,30 +140,22 @@ export const StudentPortalView: React.FC<StudentPortalViewProps> = ({
     reservationTimeoutMessage,
     clearReservationTimeout,
     sessionHistory,
-    walletTransactions,
     generateUnlockToken,
     regenerateUnlockToken,
     resendUnlockPinEmail,
     cancelPendingUnlock,
     endActiveSession,
-    topUpWallet,
     togglePushNotifications,
     toggleOverchargeProtection,
   } = useUniCharge();
 
   const [paymentMethod, setPaymentMethod] = useState<BookingPaymentMethod>('gcash');
-  const [selectedTopUpPlatform, setSelectedTopUpPlatform] =
-    useState<OnlineEpaymentPlatform>('gcash');
-  const [customTopUpAmount, setCustomTopUpAmount] = useState<string>('150');
   const [epaymentCheckout, setEpaymentCheckout] = useState<EpaymentCheckoutState | null>(null);
   const [epayMobileNumber, setEpayMobileNumber] = useState<string>('09171234567');
   const [epayMpin, setEpayMpin] = useState<string>('');
   const [epayError, setEpayError] = useState<string | null>(null);
   const [isProcessingEpay, setIsProcessingEpay] = useState(false);
 
-  const [isReloadingWallet, setIsReloadingWallet] = useState(false);
-  const [walletFeedback, setWalletFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [walletFilter, setWalletFilter] = useState<'all' | 'ewallet' | 'coin'>('all');
   const [bookingMessage, setBookingMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isGeneratingQr, setIsGeneratingQr] = useState(false);
   const [isSendingUnlockPin, setIsSendingUnlockPin] = useState(false);
@@ -263,7 +250,6 @@ export const StudentPortalView: React.FC<StudentPortalViewProps> = ({
       }
       openEpaymentCheckout({
         platform: paymentMethod,
-        mode: 'booking',
         amount: totalFee,
         summaryLabel: `${effectiveTier.name} · ${formatCompartmentLabel(
           activeCompartment.slotNumber
@@ -285,23 +271,6 @@ export const StudentPortalView: React.FC<StudentPortalViewProps> = ({
     } finally {
       setIsGeneratingQr(false);
     }
-  };
-
-  const handleWalletReload = (amount: number, platform: OnlineEpaymentPlatform = selectedTopUpPlatform) => {
-    if (!Number.isFinite(amount) || amount < 10 || amount > 5000) {
-      setWalletFeedback({
-        type: 'error',
-        text: 'Please enter a reload amount between ₱10 and ₱5,000.',
-      });
-      return;
-    }
-    setWalletFeedback(null);
-    openEpaymentCheckout({
-      platform,
-      mode: 'topup',
-      amount,
-      summaryLabel: 'Campus E-Wallet Reload',
-    });
   };
 
   const handleCompleteEpaymentSimulation = async (e: React.FormEvent) => {
@@ -328,39 +297,22 @@ export const StudentPortalView: React.FC<StudentPortalViewProps> = ({
     try {
       await new Promise((resolve) => setTimeout(resolve, 450));
 
-      if (epaymentCheckout.mode === 'topup') {
-        setIsReloadingWallet(true);
-        const res = await topUpWallet(epaymentCheckout.amount, {
-          source: epaymentCheckout.platform,
-          referenceCode: simulatedRef,
+      setIsGeneratingQr(true);
+      setResendStatusMessage(null);
+      const res = await generateUnlockToken(epaymentCheckout.platform as PaymentMethod);
+      setIsGeneratingQr(false);
+      if (res.success) {
+        setBookingMessage({
+          type: 'success',
+          text: `${platformMeta.name} payment authorized (Ref ${simulatedRef}). ${res.message}`,
         });
-        setIsReloadingWallet(false);
-        if (res.success) {
-          sound.playChargingConnected();
-          setWalletFeedback({ type: 'success', text: res.message });
-          setEpaymentCheckout(null);
-        } else {
-          setEpayError(res.message);
-        }
+        setEpaymentCheckout(null);
+        setShowQrModal(true);
       } else {
-        setIsGeneratingQr(true);
-        setResendStatusMessage(null);
-        const res = await generateUnlockToken(epaymentCheckout.platform as PaymentMethod);
-        setIsGeneratingQr(false);
-        if (res.success) {
-          setBookingMessage({
-            type: 'success',
-            text: `${platformMeta.name} payment authorized (Ref ${simulatedRef}). ${res.message}`,
-          });
-          setEpaymentCheckout(null);
-          setShowQrModal(true);
-        } else {
-          setEpayError(res.message);
-        }
+        setEpayError(res.message);
       }
     } finally {
       setIsProcessingEpay(false);
-      setIsReloadingWallet(false);
       setIsGeneratingQr(false);
     }
   };
@@ -451,21 +403,7 @@ export const StudentPortalView: React.FC<StudentPortalViewProps> = ({
           )}
 
           {/* KPI Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-[#FFFFFF] p-5 rounded-2xl border border-[#E2E8F0]">
-              <span className="text-xs font-medium text-[#64748B]">Campus E-Wallet</span>
-              <div className="text-2xl font-bold text-[#1E293B] font-mono mt-1">
-                ₱{student.walletBalance.toFixed(2)}
-              </div>
-              <button
-                onClick={() => onChangeSection('wallet')}
-                className="text-xs font-semibold text-[#4E6E81] hover:text-[#5BC496] mt-2 inline-flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <span>Reload ₱ balance</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-            </div>
-
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="bg-[#FFFFFF] p-5 rounded-2xl border border-[#E2E8F0]">
               <span className="text-xs font-medium text-[#64748B]">Active Locker Session</span>
               <div className="text-2xl font-bold text-[#4E6E81] font-mono mt-1">
@@ -1383,246 +1321,6 @@ export const StudentPortalView: React.FC<StudentPortalViewProps> = ({
               </div>
             </div>
           )}
-        </div>
-      );
-    }
-
-    // 4. WALLET & COINS
-    if (section === 'wallet') {
-      const filteredWalletTx = walletTransactions.filter((tx: WalletTransaction) => {
-        if (walletFilter === 'ewallet') {
-          return (
-            tx.kind === 'reload' ||
-            tx.kind === 'ewallet_payment' ||
-            tx.paymentSource === 'wallet' ||
-            tx.paymentSource === 'gcash' ||
-            tx.paymentSource === 'maya' ||
-            tx.paymentSource === 'gotyme'
-          );
-        }
-        if (walletFilter === 'coin') {
-          return (
-            tx.kind === 'coin_payment' ||
-            tx.kind === 'coin_change' ||
-            tx.paymentSource === 'cash' ||
-            tx.paymentSource === 'coin_change'
-          );
-        }
-        return true;
-      });
-
-      const activePlatformMeta =
-        EPAYMENT_PLATFORMS.find((p) => p.id === selectedTopUpPlatform) || EPAYMENT_PLATFORMS[0];
-
-      return (
-        <div className="max-w-3xl space-y-6">
-          <div>
-            <h1 className="text-2xl font-bold text-[#4E6E81] tracking-tight">Wallet &amp; Coins</h1>
-            <p className="text-sm text-[#64748B]">
-              Reload your USTP Campus E-Wallet via GCash, Maya, or GoTyme Bank and track wallet &amp; kiosk coin activity.
-            </p>
-          </div>
-
-          <div className="bg-[#FFFFFF] rounded-2xl border border-[#E2E8F0] p-6 space-y-5">
-            <div className="border-b border-[#E2E8F0] pb-5">
-              <div>
-                <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider">
-                  Available Balance
-                </span>
-                <div className="text-4xl font-bold font-mono text-[#1E293B] mt-1">
-                  ₱{student.walletBalance.toFixed(2)}
-                </div>
-                <p className="text-xs text-[#64748B] mt-1">
-                  Zero transaction surcharge at {station.name}. Extra kiosk coins auto-credit here.
-                </p>
-              </div>
-            </div>
-
-            {/* Online E-Payment Platform Selector & Custom Reload Simulation */}
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#1E293B] uppercase tracking-wider">
-                  Simulate Online E-Payment Reload
-                </span>
-                <span className="text-[11px] text-[#64748B]">
-                  Step 1: Pick platform · Step 2: Enter your desired amount
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {EPAYMENT_PLATFORMS.map((plat) => {
-                  const isSel = selectedTopUpPlatform === plat.id;
-                  return (
-                    <button
-                      key={plat.id}
-                      type="button"
-                      onClick={() => {
-                        sound.playTap();
-                        setSelectedTopUpPlatform(plat.id);
-                      }}
-                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                        isSel
-                          ? 'bg-[#EDF2F5] border-[#4E6E81] ring-1 ring-[#4E6E81]/30'
-                          : 'bg-[#F8FAFC] border-[#E2E8F0] hover:bg-[#EDF2F5]/60'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#1E293B]">{plat.name}</span>
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: plat.accentHex }}
-                        />
-                      </div>
-                      <span className="text-[11px] text-[#64748B] block mt-0.5">
-                        {plat.tagline}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-                <div className="relative flex-1">
-                  <span className="absolute left-3.5 top-2.5 text-sm font-mono font-bold text-[#64748B]">
-                    ₱
-                  </span>
-                  <input
-                    type="number"
-                    min={10}
-                    max={5000}
-                    step={5}
-                    value={customTopUpAmount}
-                    onChange={(e) => setCustomTopUpAmount(e.target.value)}
-                    placeholder="150"
-                    className="w-full h-10 pl-8 pr-3 rounded-xl border border-[#E2E8F0] text-sm font-mono font-semibold text-[#1E293B] focus:outline-none focus:border-[#4E6E81]"
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={isReloadingWallet}
-                  onClick={() => handleWalletReload(Number(customTopUpAmount))}
-                  className="h-10 px-4 rounded-xl bg-[#4E6E81] hover:bg-[#3D5767] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap disabled:opacity-60"
-                >
-                  <Smartphone className="w-4 h-4 text-[#5BC496]" />
-                  <span>Top Up via {activePlatformMeta.name}</span>
-                </button>
-              </div>
-            </div>
-
-            {walletFeedback && (
-              <div
-                className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
-                  walletFeedback.type === 'success'
-                    ? 'bg-[#EBF9F3] border-[#5BC496]/50 text-[#15803D]'
-                    : 'bg-red-50 border-red-200 text-[#DC2626]'
-                }`}
-              >
-                {walletFeedback.type === 'success' ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                ) : (
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                )}
-                <span>{walletFeedback.text}</span>
-              </div>
-            )}
-          </div>
-
-          {/* How Online E-Payments & Coins Work */}
-          <div className="bg-[#FFFFFF] rounded-2xl border border-[#E2E8F0] p-5 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#4E6E81] uppercase tracking-wider">
-              <Wallet className="w-4 h-4 text-[#5BC496]" />
-              <span>How Online E-Payments &amp; Kiosk Coins Work</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-[#64748B]">
-              <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                <span className="font-bold text-[#1E293B] block mb-1">1. Campus E-Wallet</span>
-                Manage and reload wallet credits using GCash, Maya, or GoTyme Bank. Wallet balance is no longer accepted for locker bookings.
-              </div>
-              <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                <span className="font-bold text-[#1E293B] block mb-1">2. Direct E-Payment</span>
-                Pay per locker booking directly with GCash, Maya, or GoTyme Bank inside Avail a Locker.
-              </div>
-              <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                <span className="font-bold text-[#1E293B] block mb-1">3. Kiosk Coin Slot</span>
-                Select Kiosk Coin Slot in Avail a Locker, scan your QR/PIN at the kiosk, then insert ₱1/₱5/₱10/₱20 coins when prompted.
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-[#FFFFFF] rounded-2xl border border-[#E2E8F0] p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-[#4E6E81]">Recent Wallet &amp; Coin Activity</h3>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    { id: 'all', label: 'All' },
-                    { id: 'ewallet', label: 'E-wallet' },
-                    { id: 'coin', label: 'Coin' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setWalletFilter(tab.id)}
-                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer ${
-                      walletFilter === tab.id
-                        ? 'bg-[#4E6E81] border-[#4E6E81] text-white'
-                        : 'bg-[#FFFFFF] border-[#E2E8F0] text-[#64748B] hover:bg-[#F8FAFC]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {filteredWalletTx.length === 0 ? (
-              <p className="py-6 text-center text-xs text-[#64748B]">
-                No transactions match this filter yet. Reload your wallet above or avail a locker to get started.
-              </p>
-            ) : (
-              <div className="divide-y divide-[#E2E8F0] text-xs">
-                {filteredWalletTx.map((tx: WalletTransaction) => {
-                  const isCredit = tx.walletDelta > 0;
-                  const isDebit = tx.walletDelta < 0;
-                  const signedText = isCredit
-                    ? `+₱${tx.walletDelta.toFixed(2)}`
-                    : isDebit
-                    ? `-₱${Math.abs(tx.walletDelta).toFixed(2)}`
-                    : `₱${tx.amount.toFixed(2)} Paid`;
-
-                  return (
-                    <div key={tx.id} className="py-3 flex items-center justify-between gap-4">
-                      <div className="min-w-0">
-                        <span className="font-semibold text-[#1E293B] block truncate">
-                          {tx.title}
-                        </span>
-                        <span className="text-[#64748B] font-mono text-[11px] block mt-0.5 truncate">
-                          {tx.date} · {tx.referenceCode} · {formatPaymentMethodLabel(tx.paymentSource)}
-                        </span>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <span
-                          className={`font-mono font-bold block ${
-                            isCredit
-                              ? 'text-[#15803D]'
-                              : isDebit
-                              ? 'text-[#1E293B]'
-                              : 'text-[#4E6E81]'
-                          }`}
-                        >
-                          {signedText}
-                        </span>
-                        <span className="text-[11px] font-mono text-[#64748B] block mt-0.5">
-                          Bal: ₱{tx.balanceAfter.toFixed(2)}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
         </div>
       );
     }

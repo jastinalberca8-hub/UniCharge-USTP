@@ -18,7 +18,6 @@ import {
   Building2,
   GraduationCap,
   Calendar,
-  Wallet,
   BatteryCharging,
   Save,
   AlertCircle,
@@ -247,15 +246,6 @@ export const UserProfileView: React.FC<UserProfileViewProps> = ({ onBackToDashbo
 
             {!isAdmin && (
               <>
-                <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between">
-                  <span className="text-[#64748B] flex items-center gap-1.5">
-                    <Wallet className="w-4 h-4 text-[#4E6E81]" /> E-Wallet Balance
-                  </span>
-                  <span className="font-mono font-bold text-[#4E6E81]">
-                    ₱{currentUser.walletBalance.toFixed(2)}
-                  </span>
-                </div>
-
                 <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between">
                   <span className="text-[#64748B] flex items-center gap-1.5">
                     <BatteryCharging className="w-4 h-4 text-[#5BC496]" /> Locker Session

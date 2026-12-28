@@ -35,7 +35,6 @@ import {
   requestPasswordResetDb,
   resetPasswordWithCodeDb,
   startSessionDb,
-  topUpWalletDb,
   updateKioskDoorStateDb,
   updateUserProfileDb,
   verifyAndConsumeUnlockTokenDb,
@@ -288,30 +287,10 @@ apiApp.get('/api/station/sync', requireAuth, async (req: AuthRequest, res) => {
   }
 });
 
-apiApp.post('/api/wallet/topup', requireAuth, async (req: AuthRequest, res) => {
-  try {
-    const uid = req.user!.uid;
-    const amount = Number(req.body?.amount);
-    const rawSource = typeof req.body?.source === 'string' ? req.body.source.trim().toLowerCase() : '';
-    const source =
-      rawSource === 'gcash' || rawSource === 'maya' || rawSource === 'gotyme'
-        ? rawSource
-        : 'wallet';
-    const referenceCode =
-      typeof req.body?.referenceCode === 'string' ? req.body.referenceCode.trim() : undefined;
-    if (!Number.isFinite(amount) || amount < 10 || amount > 5000) {
-      return res.status(400).json({ error: 'Invalid top-up amount (₱10–₱5,000).' });
-    }
-    const result = await topUpWalletDb({ uid, amount, source, referenceCode });
-    res.json(result);
-  } catch (error: unknown) {
-    if (error instanceof AuthValidationError) {
-      return res.status(error.statusCode).json({ error: error.message });
-    }
-    const message = error instanceof Error ? error.message : 'Wallet top-up failed';
-    console.error('Topup route error:', error);
-    res.status(500).json({ error: message });
-  }
+apiApp.post('/api/wallet/topup', requireAuth, (_req: AuthRequest, res) => {
+  res.status(410).json({
+    error: 'Wallet top-ups are disabled. Existing balances and transaction history are retained for reconciliation.',
+  });
 });
 
 apiApp.patch('/api/profile', requireAuth, async (req: AuthRequest, res) => {

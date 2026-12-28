@@ -206,13 +206,6 @@ interface UniChargeContextType {
     paymentMethod: PaymentMethod
   ) => Promise<{ success: boolean; message: string }>;
   endActiveSession: () => { success: boolean; message: string };
-  topUpWallet: (
-    amount: number,
-    options?: {
-      source?: 'wallet' | 'gcash' | 'maya' | 'gotyme';
-      referenceCode?: string;
-    }
-  ) => Promise<{ success: boolean; message: string; referenceCode?: string }>;
   togglePushNotifications: () => void;
   toggleOverchargeProtection: () => void;
   updateUserProfile: (updates: {
@@ -2163,16 +2156,10 @@ export const UniChargeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         };
       }
     } else if (pendingUnlockToken.paymentMethod === 'wallet') {
-      if (student.walletBalance < pendingUnlockToken.totalFee) {
-        return {
-          success: false,
-          message: `Insufficient wallet balance (₱${student.walletBalance.toFixed(2)}).`,
-        };
-      }
-      updateCurrentUserState((u) => ({
-        ...u,
-        walletBalance: u.walletBalance - pendingUnlockToken.totalFee,
-      }));
+      return {
+        success: false,
+        message: 'Campus E-Wallet is no longer available. Start a new booking and choose an available payment method.',
+      };
     }
 
     sound.playSolenoidRelease();
@@ -2761,116 +2748,6 @@ export const UniChargeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         })
         .catch((err) => console.error('Close door sync failed:', err));
     }
-  };
-
-  const topUpWallet = async (
-    amount: number,
-    options?: {
-      source?: 'wallet' | 'gcash' | 'maya' | 'gotyme';
-      referenceCode?: string;
-    }
-  ): Promise<{ success: boolean; message: string; referenceCode?: string }> => {
-    sound.playTap();
-    const source =
-      options?.source === 'gcash' || options?.source === 'maya' || options?.source === 'gotyme'
-        ? options.source
-        : 'wallet';
-    const prefix =
-      source === 'gcash'
-        ? 'GCASH'
-        : source === 'maya'
-        ? 'MAYA'
-        : source === 'gotyme'
-        ? 'GOTYME'
-        : 'WLT';
-    const platformLabel =
-      source === 'gcash'
-        ? 'GCash'
-        : source === 'maya'
-        ? 'Maya'
-        : source === 'gotyme'
-        ? 'GoTyme Bank'
-        : 'Campus E-Wallet';
-    const cleanRef =
-      options?.referenceCode?.trim() || `${prefix}-${Math.floor(100000 + Math.random() * 900000)}`;
-
-    if (!Number.isFinite(amount) || amount < 10 || amount > 5000) {
-      return { success: false, message: 'Reload amount must be between ₱10 and ₱5,000.' };
-    }
-
-    if (isBackendSessionRef.current) {
-      try {
-        const data = await authorizedFetch('/api/wallet/topup', {
-          method: 'POST',
-          body: JSON.stringify({ amount, source, referenceCode: cleanRef }),
-        });
-        if (data?.user) {
-          const updatedUser = data.user as UserAccount;
-          setCurrentUser(updatedUser);
-          setUsers((prev) =>
-            prev.map((u) => (u.id === updatedUser.id ? { ...u, ...updatedUser } : u))
-          );
-          if (Array.isArray(data.walletTransactions)) {
-            setWalletTxByUserId((prevMap) => ({
-              ...prevMap,
-              [updatedUser.id]: data.walletTransactions as WalletTransaction[],
-            }));
-          }
-        }
-        confetti({
-          particleCount: 30,
-          spread: 50,
-          origin: { y: 0.7 },
-          colors: ['#5BC496', '#4E6E81'],
-        });
-        return {
-          success: true,
-          referenceCode: cleanRef,
-          message: `₱${amount.toFixed(2)} credited via ${platformLabel} (Ref ${cleanRef}).`,
-        };
-      } catch (err: unknown) {
-        return {
-          success: false,
-          message: err instanceof Error ? err.message : 'Wallet reload failed.',
-        };
-      }
-    }
-
-    const nextBalance = +(student.walletBalance + amount).toFixed(2);
-    updateCurrentUserState((u) => ({ ...u, walletBalance: nextBalance }));
-    if (currentUser) {
-      const uid = currentUser.id;
-      const nowMs = Date.now();
-      const localTx: WalletTransaction = {
-        id: `WLT-${nowMs}`,
-        txId: `WLT-${nowMs}`,
-        userUid: uid,
-        kind: 'reload',
-        paymentSource: source,
-        title: `Campus E-Wallet Reload (${platformLabel})`,
-        referenceCode: cleanRef,
-        amount,
-        walletDelta: amount,
-        balanceAfter: nextBalance,
-        date: formatSessionDateTime(new Date(nowMs)),
-        createdAtMs: nowMs,
-      };
-      setWalletTxByUserId((prevMap) => ({
-        ...prevMap,
-        [uid]: [localTx, ...(prevMap[uid] ?? [])],
-      }));
-    }
-    confetti({
-      particleCount: 30,
-      spread: 50,
-      origin: { y: 0.7 },
-      colors: ['#5BC496', '#4E6E81'],
-    });
-    return {
-      success: true,
-      referenceCode: cleanRef,
-      message: `₱${amount.toFixed(2)} credited via ${platformLabel} (Ref ${cleanRef}).`,
-    };
   };
 
   const togglePushNotifications = () => {
@@ -3646,7 +3523,6 @@ export const UniChargeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         unlockViaCoinWalkUp,
         unlockStationViaQr,
         endActiveSession,
-        topUpWallet,
         togglePushNotifications,
         toggleOverchargeProtection,
         updateUserProfile,

@@ -12,6 +12,7 @@ import {
   AuthValidationError,
   adminCreateSessionDoorNotificationDb,
   adminProvisionStaffDb,
+  adminUnlockAccountDb,
   adminRetrieveOverdueSessionDb,
   adminResolveAlertDb,
   adminSimulateSessionFullChargeDb,
@@ -836,6 +837,25 @@ apiApp.post('/api/admin/staff', requireAuth, async (req: AuthRequest, res) => {
     }
     const message = error instanceof Error ? error.message : 'Failed to provision staff account';
     console.error('Admin staff provision error:', error);
+    res.status(500).json({ error: message });
+  }
+});
+
+apiApp.post('/api/admin/accounts/:uid/unlock', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const bootstrap = await getBootstrapData(req.user!.uid, req.user!.email || '');
+    if (bootstrap.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Forbidden: Admin access required' });
+    }
+
+    const user = await adminUnlockAccountDb(String(req.params.uid || ''));
+    res.json({ user });
+  } catch (error: unknown) {
+    if (error instanceof AuthValidationError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    const message = error instanceof Error ? error.message : 'Failed to unlock account.';
+    console.error('Admin account unlock route error:', error);
     res.status(500).json({ error: message });
   }
 });

@@ -30,6 +30,8 @@ export const users = pgTable('users', {
   preferredPayment: text('preferred_payment').notNull().default('wallet'),
   emailVerified: boolean('email_verified').notNull().default(false),
   profileCompleted: boolean('profile_completed').notNull().default(false),
+  failedLoginAttempts: integer('failed_login_attempts').notNull().default(0),
+  lockedUntil: timestamp('locked_until'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 

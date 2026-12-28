@@ -66,6 +66,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     adminToggleSlotMaintenance,
     adminSimulateSessionFullCharge,
     adminRetrieveOverdueSession,
+    adminUnlockAccount,
     triggerUnexpectedDoorOpen,
     resolveSecurityAlert,
   } = useUniCharge();
@@ -84,6 +85,11 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const [isSimulatingCharge, setIsSimulatingCharge] = useState(false);
   const [collectingSessionId, setCollectingSessionId] = useState<string | null>(null);
   const [retrievalFeedback, setRetrievalFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [unlockingAccountUid, setUnlockingAccountUid] = useState<string | null>(null);
+  const [accountFeedback, setAccountFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
@@ -113,6 +119,17 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const storageFree = station
     ? station.slots.filter((s) => s.category === 'storage' && s.status === 'available').length
     : 0;
+
+  const handleUnlockAccount = async (uid: string) => {
+    setUnlockingAccountUid(uid);
+    setAccountFeedback(null);
+    const result = await adminUnlockAccount(uid);
+    setAccountFeedback({
+      type: result.success ? 'success' : 'error',
+      text: result.message,
+    });
+    setUnlockingAccountUid(null);
+  };
 
   // 1. STATION TELEMETRY OVERVIEW
   if (section === 'overview') {
@@ -800,6 +817,19 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
           ))}
         </div>
 
+        {accountFeedback && (
+          <div
+            role={accountFeedback.type === 'error' ? 'alert' : 'status'}
+            className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+              accountFeedback.type === 'success'
+                ? 'border-[#5BC496]/50 bg-[#EBF9F3] text-[#1E293B]'
+                : 'border-red-200 bg-red-50 text-[#DC2626]'
+            }`}
+          >
+            {accountFeedback.text}
+          </div>
+        )}
+
         <div className="bg-[#FFFFFF] rounded-2xl border border-[#E2E8F0] overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -810,11 +840,16 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   <th className="py-3 px-4 font-semibold">Email</th>
                   <th className="py-3 px-4 font-semibold">Bound Role</th>
                   <th className="py-3 px-4 font-semibold">Created</th>
+                  <th className="py-3 px-4 font-semibold">Login Access</th>
                   <th className="py-3 px-6 font-semibold text-right">Wallet</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
-                {displayedUsers.map((u) => (
+                {displayedUsers.map((u) => {
+                  const isLoginLocked =
+                    typeof u.loginLockedUntilMs === 'number' &&
+                    u.loginLockedUntilMs > Date.now();
+                  return (
                   <tr key={u.id} className="hover:bg-[#F8FAFC]">
                     <td className="py-3.5 px-6">
                       <div className="font-semibold text-[#1E293B]">{u.name}</div>
@@ -837,11 +872,32 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                       </span>
                     </td>
                     <td className="py-3.5 px-4 font-mono text-[#64748B]">{u.createdAt}</td>
+                    <td className="py-3.5 px-4">
+                      {isLoginLocked ? (
+                        <div className="flex flex-col items-start gap-1.5">
+                          <span className="text-[11px] font-semibold text-[#DC2626]">
+                            Locked until {new Date(u.loginLockedUntilMs!).toLocaleTimeString()}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={unlockingAccountUid === u.id}
+                            onClick={() => void handleUnlockAccount(u.id)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#4E6E81] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#3D5767] disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <Unlock className="h-3 w-3" />
+                            {unlockingAccountUid === u.id ? 'Unlocking...' : 'Unlock'}
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-[#64748B]">Available</span>
+                      )}
+                    </td>
                     <td className="py-3.5 px-6 text-right font-mono font-semibold text-[#1E293B]">
                       ₱{u.walletBalance.toFixed(2)}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

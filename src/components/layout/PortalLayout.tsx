@@ -30,6 +30,7 @@ import {
 import { StudentPortalView, StudentSection } from '../portal/StudentPortalView';
 import { AdminPortalView, AdminSection } from '../portal/AdminPortalView';
 import { UserProfileView } from '../portal/UserProfileView';
+import { ThemeToggle } from '../common/ThemeToggle';
 
 export const PortalLayout: React.FC = () => {
   const {
@@ -273,6 +274,7 @@ export const PortalLayout: React.FC = () => {
 
         {/* Right: E-Wallet (Student) + Bell + User Profile */}
         <div className="flex items-center gap-2.5 sm:gap-4 shrink-0 relative">
+          <ThemeToggle />
           {!isAdmin && (
             <button
               onClick={() => handleSelectNav('wallet')}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useUniCharge } from '../../context/UniChargeContext';
+import { isValidStudentId } from '../../lib/authValidation';
 import {
   ALLOWED_USTP_COLLEGE_VALUES,
   USTP_COLLEGES,
@@ -8,6 +9,7 @@ import {
 } from '../../constants/colleges';
 import { sound } from '../../utils/audio';
 import { UniChargeLogo } from '../brand/UniChargeLogo';
+import { ThemeToggle } from '../common/ThemeToggle';
 import {
   AlertCircle,
   ArrowRight,
@@ -18,8 +20,6 @@ import {
   LogOut,
   User,
 } from 'lucide-react';
-
-const STUDENT_ID_REGEX = /^[A-Za-z0-9-]{4,24}$/;
 
 export const GoogleOnboardingPage: React.FC = () => {
   const { currentUser, completeGoogleOnboarding, logout } = useUniCharge();
@@ -73,10 +73,8 @@ export const GoogleOnboardingPage: React.FC = () => {
       return;
     }
 
-    if (!STUDENT_ID_REGEX.test(cleanId)) {
-      setErrorBanner(
-        'Enter a valid USTP Student ID (4–24 letters, numbers, or hyphens, e.g. 2023-30192).'
-      );
+    if (!isValidStudentId(cleanId)) {
+      setErrorBanner('Student ID must be exactly 10 digits, for example 2024301872.');
       return;
     }
 
@@ -102,9 +100,12 @@ export const GoogleOnboardingPage: React.FC = () => {
           size="sm"
           subtitle="Smart Campus Charging & Locker Platform"
         />
-        <div className="hidden sm:flex items-center gap-2 text-xs text-[#64748B]">
-          <Building2 className="w-3.5 h-3.5 text-[#4E6E81]" />
-          <span>University of Science and Technology of Southern Philippines</span>
+        <div className="flex items-center gap-3">
+          <div className="hidden sm:flex items-center gap-2 text-xs text-[#64748B]">
+            <Building2 className="w-3.5 h-3.5 text-[#4E6E81]" />
+            <span>University of Science and Technology of Southern Philippines</span>
+          </div>
+          <ThemeToggle />
         </div>
       </header>
 
@@ -236,13 +237,18 @@ export const GoogleOnboardingPage: React.FC = () => {
                   type="text"
                   value={studentId}
                   onChange={(e) => setStudentId(e.target.value)}
-                  placeholder="e.g. 2023-30192"
+                  inputMode="numeric"
+                  pattern="[0-9]{10}"
+                  minLength={10}
+                  maxLength={10}
+                  title="Enter your 10-digit USTP Student ID."
+                  placeholder="2024301872"
                   required
                   className="w-full h-10 pl-10 pr-3.5 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] text-sm font-mono text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#4E6E81] focus:ring-2 focus:ring-[#4E6E81]/15"
                 />
               </div>
               <p className="mt-1 text-[11px] text-[#64748B]">
-                Enter your official USTP Student ID (4–24 characters, letters, numbers, or hyphens).
+                Enter your official 10-digit USTP Student ID.
               </p>
             </div>
 

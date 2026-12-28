@@ -121,6 +121,7 @@ export interface UserAccount {
   preferredPayment: 'wallet' | 'gcash' | 'maya' | 'gotyme';
   emailVerified?: boolean;
   profileCompleted?: boolean;
+  loginLockedUntilMs?: number | null;
   createdAt: string;
 }
 

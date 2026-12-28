@@ -37,6 +37,11 @@ import {
   formatSessionDateTime,
   getRemainingSessionSeconds,
 } from '../utils/format.ts';
+import {
+  getPasswordValidationError,
+  isValidEmail,
+  isValidStudentId,
+} from '../lib/authValidation.ts';
 import type {
   ActiveSession,
   AdminStationActivity,
@@ -56,9 +61,6 @@ import type {
   WalletTransactionKind,
   WalletTransactionSource,
 } from '../types/index.ts';
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const STUDENT_ID_REGEX = /^[A-Za-z0-9-]{4,24}$/;
 
 function hasExactCurrencyAmount(amount: number, expected: number): boolean {
   return Number.isFinite(amount) && Math.round(amount * 100) === Math.round(expected * 100);
@@ -131,6 +133,8 @@ async function ensureSchemaReady(): Promise<void> {
       preferred_payment TEXT NOT NULL DEFAULT 'wallet',
       email_verified BOOLEAN NOT NULL DEFAULT false,
       profile_completed BOOLEAN NOT NULL DEFAULT false,
+      failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+      locked_until TIMESTAMP,
       created_at TIMESTAMP NOT NULL DEFAULT NOW()
     );
 
@@ -543,6 +547,7 @@ function mapUserRow(row: typeof users.$inferSelect): UserAccount {
         : 'wallet',
     emailVerified: row.emailVerified,
     profileCompleted: row.profileCompleted,
+    loginLockedUntilMs: row.lockedUntil?.getTime() ?? null,
     createdAt: row.createdAt.toISOString().split('T')[0],
   };
 }
@@ -714,12 +719,12 @@ export async function createEmailVerificationDb(params: {
   if (cleanName.length < 2) {
     throw new AuthValidationError('Please enter your full name (at least 2 characters).');
   }
-  if (!STUDENT_ID_REGEX.test(cleanId)) {
+  if (!isValidStudentId(cleanId)) {
     throw new AuthValidationError(
-      'Enter a valid Student ID (4–24 letters, numbers, or hyphens, e.g. 2024-30512).'
+      'Student ID must be exactly 10 digits, for example 2024301872.'
     );
   }
-  if (!EMAIL_REGEX.test(cleanEmail)) {
+  if (!isValidEmail(cleanEmail)) {
     throw new AuthValidationError('Please enter a valid USTP or personal email address.');
   }
   if (!ALLOWED_USTP_COLLEGE_VALUES.has(cleanCollege)) {
@@ -731,8 +736,9 @@ export async function createEmailVerificationDb(params: {
   if (!isCourseValidForCollege(cleanCollege, cleanCourse)) {
     throw new AuthValidationError('Selected course does not belong to the chosen college.');
   }
-  if (!params.password || params.password.length < 6) {
-    throw new AuthValidationError('Password must be at least 6 characters.');
+  const passwordError = getPasswordValidationError(params.password);
+  if (passwordError) {
+    throw new AuthValidationError(passwordError);
   }
 
   try {
@@ -804,12 +810,12 @@ export async function registerStudentUserDb(params: {
   if (cleanName.length < 2) {
     throw new AuthValidationError('Please enter your full name (at least 2 characters).');
   }
-  if (!STUDENT_ID_REGEX.test(cleanId)) {
+  if (!isValidStudentId(cleanId)) {
     throw new AuthValidationError(
-      'Enter a valid Student ID (4–24 letters, numbers, or hyphens, e.g. 2024-30512).'
+      'Student ID must be exactly 10 digits, for example 2024301872.'
     );
   }
-  if (!EMAIL_REGEX.test(cleanEmail)) {
+  if (!isValidEmail(cleanEmail)) {
     throw new AuthValidationError('Please enter a valid USTP or personal email address.');
   }
   if (!ALLOWED_USTP_COLLEGE_VALUES.has(cleanCollege)) {
@@ -821,8 +827,9 @@ export async function registerStudentUserDb(params: {
   if (!isCourseValidForCollege(cleanCollege, cleanCourse)) {
     throw new AuthValidationError('Selected course does not belong to the chosen college.');
   }
-  if (!params.password || params.password.length < 6) {
-    throw new AuthValidationError('Password must be at least 6 characters.');
+  const passwordError = getPasswordValidationError(params.password);
+  if (passwordError) {
+    throw new AuthValidationError(passwordError);
   }
   if (!/^\d{6}$/.test(cleanCode)) {
     throw new AuthValidationError('Please enter the 6-digit verification code sent to your email.');
@@ -942,9 +949,9 @@ export async function completeGoogleOnboardingDb(params: {
   if (cleanName !== undefined && cleanName.length < 2) {
     throw new AuthValidationError('Please enter your full name (at least 2 characters).');
   }
-  if (!STUDENT_ID_REGEX.test(cleanId)) {
+  if (!isValidStudentId(cleanId)) {
     throw new AuthValidationError(
-      'Enter a valid USTP Student ID (4–24 letters, numbers, or hyphens, e.g. 2023-30192).'
+      'Student ID must be exactly 10 digits, for example 2024301872.'
     );
   }
   if (!ALLOWED_USTP_COLLEGE_VALUES.has(cleanCollege)) {
@@ -1034,6 +1041,8 @@ export async function authenticateUserDb(
   identifier: string,
   password: string
 ): Promise<UserAccount> {
+  const maxFailedLoginAttempts = 5;
+  const loginLockoutMs = 15 * 60 * 1000;
   await ensureCatalogSeeded();
   const cleanIdentifier = identifier.trim();
   if (!cleanIdentifier || !password) {
@@ -1051,32 +1060,66 @@ export async function authenticateUserDb(
       alternateIdentifiers.push(`${lowerId.slice(0, -'.ustp.ph'.length)}@ustp.ph`);
     }
 
-    const rows = await db
-      .select()
-      .from(users)
-      .where(
-        or(
-          ...alternateIdentifiers.map((ident) => ilike(users.email, ident)),
-          ilike(users.studentIdNumber, cleanIdentifier)
+    const outcome = await db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(users)
+        .where(
+          or(
+            ...alternateIdentifiers.map((ident) => ilike(users.email, ident)),
+            ilike(users.studentIdNumber, cleanIdentifier)
+          )
         )
-      );
+        .for('update')
+        .limit(1);
 
-    const row = rows[0];
-    if (!row) {
-      throw new AuthCredentialsError('Invalid email/ID or password');
-    }
+      const row = rows[0];
+      if (!row) return { status: 'invalid' as const };
 
-    if (!row.passwordHash) {
+      const now = new Date();
+      if (row.lockedUntil && row.lockedUntil > now) {
+        return { status: 'invalid' as const };
+      }
+
+      const previousAttempts =
+        row.lockedUntil && row.lockedUntil <= now ? 0 : row.failedLoginAttempts;
+
+      if (!row.passwordHash) {
+        return { status: 'google' as const };
+      }
+
+      if (!verifyPassword(password, row.passwordHash)) {
+        const failedLoginAttempts = previousAttempts + 1;
+        await tx
+          .update(users)
+          .set({
+            failedLoginAttempts,
+            lockedUntil:
+              failedLoginAttempts >= maxFailedLoginAttempts
+                ? new Date(now.getTime() + loginLockoutMs)
+                : null,
+          })
+          .where(eq(users.uid, row.uid));
+        return { status: 'invalid' as const };
+      }
+
+      if (previousAttempts !== 0 || row.lockedUntil !== null) {
+        await tx
+          .update(users)
+          .set({ failedLoginAttempts: 0, lockedUntil: null })
+          .where(eq(users.uid, row.uid));
+      }
+
+      return { status: 'success' as const, user: mapUserRow(row) };
+    });
+
+    if (outcome.status === 'success') return outcome.user;
+    if (outcome.status === 'google') {
       throw new AuthCredentialsError(
         'This account uses Google Sign-In. Please click "Continue with Google" to access your portal.'
       );
     }
-
-    if (!verifyPassword(password, row.passwordHash)) {
-      throw new AuthCredentialsError('Invalid email/ID or password');
-    }
-
-    return mapUserRow(row);
+    throw new AuthCredentialsError('Invalid email/ID or password');
   } catch (error) {
     if (error instanceof AuthCredentialsError) {
       throw error;
@@ -1179,8 +1222,9 @@ export async function resetPasswordWithCodeDb(params: {
       'Please enter the 6-digit password reset code sent to your email.'
     );
   }
-  if (!params.newPassword || params.newPassword.length < 6) {
-    throw new AuthValidationError('New password must be at least 6 characters.');
+  const passwordError = getPasswordValidationError(params.newPassword);
+  if (passwordError) {
+    throw new AuthValidationError(passwordError);
   }
 
   try {
@@ -1249,6 +1293,8 @@ export async function resetPasswordWithCodeDb(params: {
       .set({
         passwordHash: hashPassword(params.newPassword),
         emailVerified: true,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
       })
       .where(eq(users.id, user.id));
 
@@ -1276,6 +1322,31 @@ export async function adminProvisionStaffDb(params: {
   throw new AuthValidationError(
     'Staff account creation is disabled. Only the designated administrator is allowed.'
   );
+}
+
+export async function adminUnlockAccountDb(uid: string): Promise<UserAccount> {
+  const cleanUid = uid.trim();
+  if (!cleanUid) {
+    throw new AuthValidationError('A valid account is required.');
+  }
+
+  try {
+    const [row] = await db
+      .update(users)
+      .set({ failedLoginAttempts: 0, lockedUntil: null })
+      .where(eq(users.uid, cleanUid))
+      .returning();
+
+    if (!row) {
+      throw new AuthValidationError('The selected account could not be found.');
+    }
+
+    return mapUserRow(row);
+  } catch (error) {
+    if (error instanceof AuthValidationError) throw error;
+    console.error('Admin account unlock failed:', error);
+    throw new Error('Failed to unlock account.', { cause: error });
+  }
 }
 
 async function releaseExpiredReservationsDb(): Promise<void> {

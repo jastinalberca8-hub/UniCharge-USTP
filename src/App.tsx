@@ -4,6 +4,7 @@ import { UnifiedAuthPage } from './components/auth/UnifiedAuthPage';
 import { GoogleOnboardingPage } from './components/auth/GoogleOnboardingPage';
 import { PortalLayout } from './components/layout/PortalLayout';
 import { FirestoreErrorBoundary } from './components/common/FirestoreErrorBoundary';
+import { ThemeProvider } from './context/ThemeContext';
 
 const AppRouter: React.FC = () => {
   const { isAuthenticated, currentUser, currentRoute } = useUniCharge();
@@ -28,10 +29,12 @@ const AppRouter: React.FC = () => {
 
 export default function App() {
   return (
-    <FirestoreErrorBoundary>
-      <UniChargeProvider>
-        <AppRouter />
-      </UniChargeProvider>
-    </FirestoreErrorBoundary>
+    <ThemeProvider>
+      <FirestoreErrorBoundary>
+        <UniChargeProvider>
+          <AppRouter />
+        </UniChargeProvider>
+      </FirestoreErrorBoundary>
+    </ThemeProvider>
   );
 }

@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useUniCharge } from '../../context/UniChargeContext';
 import {
+  getPasswordValidationError,
+  isValidEmail,
+  isValidStudentId,
+} from '../../lib/authValidation';
+import {
   ALLOWED_USTP_COLLEGE_VALUES,
   USTP_COLLEGES,
   getCoursesForCollege,
@@ -8,6 +13,7 @@ import {
 } from '../../constants/colleges';
 import { sound } from '../../utils/audio';
 import { UniChargeLogo } from '../brand/UniChargeLogo';
+import { ThemeToggle } from '../common/ThemeToggle';
 import {
   Mail,
   Lock,
@@ -21,9 +27,6 @@ import {
   ShieldCheck,
   RefreshCw,
 } from 'lucide-react';
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const STUDENT_ID_REGEX = /^[A-Za-z0-9-]{4,24}$/;
 
 export const UnifiedAuthPage: React.FC = () => {
   const {
@@ -70,6 +73,8 @@ export const UnifiedAuthPage: React.FC = () => {
   const [course, setCourse] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showSignupPassword, setShowSignupPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [signupStep, setSignupStep] = useState<'details' | 'verify'>('details');
   const availableCourses = getCoursesForCollege(college);
   const [verificationCode, setVerificationCode] = useState('');
@@ -120,10 +125,8 @@ export const UnifiedAuthPage: React.FC = () => {
       return;
     }
 
-    if (!STUDENT_ID_REGEX.test(cleanId)) {
-      setErrorBanner(
-        'Enter a valid Student ID (4–24 letters, numbers, or hyphens, e.g. 2024-30512).'
-      );
+    if (!isValidStudentId(cleanId)) {
+      setErrorBanner('Student ID must be exactly 10 digits, for example 2024301872.');
       return;
     }
 
@@ -142,13 +145,14 @@ export const UnifiedAuthPage: React.FC = () => {
       return;
     }
 
-    if (!EMAIL_REGEX.test(cleanEmail)) {
+    if (!isValidEmail(cleanEmail)) {
       setErrorBanner('Please enter a valid USTP or personal email address.');
       return;
     }
 
-    if (signupPassword.length < 6) {
-      setErrorBanner('Password must be at least 6 characters.');
+    const passwordError = getPasswordValidationError(signupPassword);
+    if (passwordError) {
+      setErrorBanner(passwordError);
       return;
     }
 
@@ -287,8 +291,9 @@ export const UnifiedAuthPage: React.FC = () => {
       setForgotError('Please enter the 6-digit password reset code from your email.');
       return;
     }
-    if (forgotNewPassword.length < 6) {
-      setForgotError('New password must be at least 6 characters.');
+    const passwordError = getPasswordValidationError(forgotNewPassword);
+    if (passwordError) {
+      setForgotError(passwordError);
       return;
     }
     if (forgotNewPassword !== forgotConfirmPassword) {
@@ -329,9 +334,11 @@ export const UnifiedAuthPage: React.FC = () => {
           size="sm"
           subtitle="Smart Campus Charging & Locker Platform"
         />
-        <div className="hidden sm:flex items-center gap-2 text-xs text-[#64748B]">
-          <Building2 className="w-3.5 h-3.5 text-[#4E6E81]" />
-          <span>University of Science and Technology of Southern Philippines</span>
+        <div className="flex items-center gap-3">
+          <div className="hidden sm:flex items-center gap-2 text-xs text-[#64748B]">
+            <span>University of Science and Technology of Southern Philippines</span>
+          </div>
+          <ThemeToggle />
         </div>
       </header>
 
@@ -344,7 +351,7 @@ export const UnifiedAuthPage: React.FC = () => {
               <div className="mb-6 flex flex-col items-center text-center">
                 <UniChargeLogo variant="stacked" size="md" className="mb-4" />
                 <h1 className="text-xl font-bold text-[#1E293B] tracking-tight">
-                  Sign In to UniCharge
+                  Sign In
                 </h1>
                 <p className="text-sm text-[#64748B] mt-1">
                   Enter your USTP credentials to access your portal.
@@ -396,7 +403,7 @@ export const UnifiedAuthPage: React.FC = () => {
                       type="text"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="jastinalberca8@gmail.com or 2023-30192"
+                      placeholder="test@gmail.com or 202330192"
                       required
                       className="w-full h-10 pl-10 pr-3.5 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] text-sm text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#4E6E81] focus:ring-2 focus:ring-[#4E6E81]/15 transition-colors"
                     />
@@ -591,7 +598,12 @@ export const UnifiedAuthPage: React.FC = () => {
                         type="text"
                         value={studentId}
                         onChange={(e) => setStudentId(e.target.value)}
-                        placeholder="2024-30512"
+                        inputMode="numeric"
+                        pattern="[0-9]{10}"
+                        minLength={10}
+                        maxLength={10}
+                        title="Enter your 10-digit USTP Student ID."
+                        placeholder="2024301872"
                         required
                         className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] text-sm font-mono text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#4E6E81] focus:ring-2 focus:ring-[#4E6E81]/15"
                       />
@@ -660,39 +672,69 @@ export const UnifiedAuthPage: React.FC = () => {
                       value={signupEmail}
                       onChange={(e) => setSignupEmail(e.target.value)}
                       placeholder="m.santos@ustp.edu.ph or name@gmail.com"
+                      maxLength={254}
+                      autoComplete="email"
                       required
                       className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] text-sm text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#4E6E81] focus:ring-2 focus:ring-[#4E6E81]/15"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                        Password
-                      </label>
-                      <input
-                        type="password"
-                        value={signupPassword}
-                        onChange={(e) => setSignupPassword(e.target.value)}
-                        placeholder="Min. 6 characters"
-                        required
-                        className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] text-sm text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#4E6E81]"
-                      />
+                      <div>
+                        <label className="block text-xs font-semibold text-[#1E293B] mb-1">
+                          Password
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showSignupPassword ? 'text' : 'password'}
+                            value={signupPassword}
+                            onChange={(e) => setSignupPassword(e.target.value)}
+                            placeholder="8+ chars, upper/lower, number, symbol"
+                            minLength={8}
+                            autoComplete="new-password"
+                            required
+                            className="w-full h-10 px-3.5 pr-10 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] text-sm text-[#1E293B]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowSignupPassword((visible) => !visible)}
+                            aria-label={showSignupPassword ? 'Hide password' : 'Show password'}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] opacity-50 hover:opacity-100 transition-opacity cursor-pointer"
+                          >
+                            {showSignupPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                        <p className="mt-1 text-[10px] leading-relaxed text-[#64748B]">
+                          Use 8+ characters with uppercase, lowercase, a number, and a symbol. Avoid common passwords.
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#1E293B] mb-1">
+                          Confirm Password
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showConfirmPassword ? 'text' : 'password'}
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            placeholder="Repeat password"
+                            minLength={8}
+                            autoComplete="new-password"
+                            required
+                            className="w-full h-10 px-3.5 pr-10 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] text-sm text-[#1E293B]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowConfirmPassword((visible) => !visible)}
+                            aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] opacity-50 hover:opacity-100 transition-opacity"
+                          >
+                            {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                        Confirm Password
-                      </label>
-                      <input
-                        type="password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="Repeat password"
-                        required
-                        className="w-full h-10 px-3.5 rounded-xl bg-[#FFFFFF] border border-[#E2E8F0] text-sm text-[#1E293B] placeholder-[#94A3B8] focus:outline-none focus:border-[#4E6E81]"
-                      />
-                    </div>
-                  </div>
 
                   <button
                     type="submit"
@@ -840,7 +882,7 @@ export const UnifiedAuthPage: React.FC = () => {
                     required
                     value={forgotIdentifier}
                     onChange={(e) => setForgotIdentifier(e.target.value)}
-                    placeholder="jastinalberca8@gmail.com or 2023-30192"
+                    placeholder="test@gmail.com or 202330192"
                     autoFocus
                     className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] text-sm text-[#1E293B] focus:outline-none focus:border-[#4E6E81]"
                   />
@@ -923,7 +965,9 @@ export const UnifiedAuthPage: React.FC = () => {
                       type={showForgotNewPassword ? 'text' : 'password'}
                       value={forgotNewPassword}
                       onChange={(e) => setForgotNewPassword(e.target.value)}
-                      placeholder="Min. 6 characters"
+                      placeholder="8+ chars, upper/lower, number, symbol"
+                      minLength={8}
+                      autoComplete="new-password"
                       required
                       className="w-full h-10 pl-3 pr-9 rounded-xl border border-[#E2E8F0] text-sm text-[#1E293B] focus:outline-none focus:border-[#4E6E81]"
                     />
@@ -955,6 +999,8 @@ export const UnifiedAuthPage: React.FC = () => {
                     value={forgotConfirmPassword}
                     onChange={(e) => setForgotConfirmPassword(e.target.value)}
                     placeholder="Repeat new password"
+                    minLength={8}
+                    autoComplete="new-password"
                     required
                     className="w-full h-10 px-3 rounded-xl border border-[#E2E8F0] text-sm text-[#1E293B] focus:outline-none focus:border-[#4E6E81]"
                   />

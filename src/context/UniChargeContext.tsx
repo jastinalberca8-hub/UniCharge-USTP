@@ -255,6 +255,9 @@ interface UniChargeContextType {
     staffId: string;
     password: string;
   }) => Promise<AuthResult>;
+  adminUnlockAccount: (
+    uid: string
+  ) => Promise<{ success: boolean; message: string }>;
   resolveSecurityAlert: (alertId: string) => void;
 }
 
@@ -3514,6 +3517,40 @@ export const UniChargeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
+  const adminUnlockAccount = async (
+    uid: string
+  ): Promise<{ success: boolean; message: string }> => {
+    if (currentUser?.role !== 'admin') {
+      return { success: false, message: 'Unauthorized: Admin role required.' };
+    }
+
+    try {
+      const data = await authorizedFetch(
+        `/api/admin/accounts/${encodeURIComponent(uid)}/unlock`,
+        { method: 'POST' }
+      );
+      if (!data?.user) {
+        return { success: false, message: 'Session expired. Please sign in again.' };
+      }
+
+      const unlockedUser = data.user as UserAccount;
+      setUsers((prev) =>
+        prev.map((user) =>
+          user.id === unlockedUser.id ? { ...user, ...unlockedUser } : user
+        )
+      );
+      setCurrentUser((prev) =>
+        prev?.id === unlockedUser.id ? { ...prev, ...unlockedUser } : prev
+      );
+      notifyStationSync();
+      return { success: true, message: 'Account unlocked. The student can sign in now.' };
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Failed to unlock account.';
+      console.error('Admin account unlock request failed:', error);
+      return { success: false, message };
+    }
+  };
 
   const resolveSecurityAlert = (alertId: string) => {
     if (currentUser?.role !== 'admin') return;
@@ -3613,6 +3650,7 @@ export const UniChargeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         adminSimulateSessionFullCharge,
         adminRetrieveOverdueSession,
         adminProvisionStaff,
+        adminUnlockAccount,
         resolveSecurityAlert,
       }}
     >

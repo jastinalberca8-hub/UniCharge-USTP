@@ -22,6 +22,7 @@ import {
   PhoneCall,
   Clock,
   PackageCheck,
+  Search,
 } from 'lucide-react';
 
 export type AdminSection =
@@ -72,6 +73,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   } = useUniCharge();
 
   const [roleFilter, setRoleFilter] = useState<'all' | 'student' | 'admin'>('all');
+  const [userSearch, setUserSearch] = useState('');
   const [hardwareFeedback, setHardwareFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -784,9 +786,15 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
   // 3. USERS & RBAC DIRECTORY
   if (section === 'users') {
-    const displayedUsers = users.filter((u) =>
-      roleFilter === 'all' ? true : u.role === roleFilter
-    );
+    const normalizedSearch = userSearch.trim().toLocaleLowerCase();
+    const displayedUsers = users.filter((user) => {
+      const matchesRole = roleFilter === 'all' || user.role === roleFilter;
+      const matchesSearch =
+        !normalizedSearch ||
+        [user.name, user.studentIdNumber, user.email]
+          .some((value) => value.toLocaleLowerCase().includes(normalizedSearch));
+      return matchesRole && matchesSearch;
+    });
 
     return (
       <div className="space-y-6">
@@ -801,20 +809,36 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {(['all', 'student', 'admin'] as const).map((rf) => (
-            <button
-              key={rf}
-              onClick={() => setRoleFilter(rf)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize cursor-pointer border ${
-                roleFilter === rf
-                  ? 'bg-[#4E6E81] text-white border-[#4E6E81]'
-                  : 'bg-[#FFFFFF] text-[#64748B] border-[#E2E8F0] hover:bg-[#EDF2F5]'
-              }`}
-            >
-              {rf === 'all' ? `All (${users.length})` : `${rf}s`}
-            </button>
-          ))}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            {(['all', 'student', 'admin'] as const).map((rf) => (
+              <button
+                key={rf}
+                onClick={() => setRoleFilter(rf)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize cursor-pointer border ${
+                  roleFilter === rf
+                    ? 'bg-[#4E6E81] text-white border-[#4E6E81]'
+                    : 'bg-[#FFFFFF] text-[#64748B] border-[#E2E8F0] hover:bg-[#EDF2F5]'
+                }`}
+              >
+                {rf === 'all' ? `All (${users.length})` : `${rf}s`}
+              </button>
+            ))}
+          </div>
+          <label className="relative block w-full sm:max-w-sm">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+            />
+            <input
+              type="search"
+              value={userSearch}
+              onChange={(event) => setUserSearch(event.target.value)}
+              placeholder="Search name, student ID, or email"
+              aria-label="Search accounts by name, student ID, or email"
+              className="h-10 w-full rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] pl-9 pr-3 text-sm text-[#1E293B] placeholder-[#94A3B8] focus:border-[#4E6E81] focus:outline-none focus:ring-2 focus:ring-[#4E6E81]/15"
+            />
+          </label>
         </div>
 
         {accountFeedback && (
@@ -845,6 +869,13 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
+                {displayedUsers.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-10 text-center text-sm text-[#64748B]">
+                      No accounts match your search.
+                    </td>
+                  </tr>
+                )}
                 {displayedUsers.map((u) => {
                   const isLoginLocked =
                     typeof u.loginLockedUntilMs === 'number' &&

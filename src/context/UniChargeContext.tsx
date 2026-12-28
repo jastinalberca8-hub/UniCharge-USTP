@@ -1,6 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import confetti from 'canvas-confetti';
-import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+} from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase';
 import {
   KioskStation,
@@ -1300,6 +1305,18 @@ export const UniChargeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return { success: true, user: loadedUser };
     } catch (error: unknown) {
       const code = (error as { code?: string })?.code;
+      if (code === 'auth/popup-blocked') {
+        try {
+          await signInWithRedirect(auth, googleAuthProvider);
+          return { success: false, cancelled: true };
+        } catch (redirectError: unknown) {
+          const message =
+            redirectError instanceof Error
+              ? redirectError.message
+              : 'Unable to redirect to Google Sign-In.';
+          return { success: false, error: message };
+        }
+      }
       if (code === 'auth/popup-closed-by-user') {
         return { success: false, cancelled: true };
       }
